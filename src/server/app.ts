@@ -138,6 +138,92 @@ const SeedPrerequisiteRequestSchema = z.object({
   parentDocId: z.string().optional(),
 });
 
+export interface ModelPresetOption {
+  label: string;
+  modelId: string;
+  reasoningEffort: 'low' | 'medium' | 'high';
+}
+
+export const DEFAULT_AVAILABLE_MODELS: ModelPresetOption[] = [
+  {
+    label: 'gemini-3.8-flash (high)',
+    modelId: 'google:gemini-3.8-flash',
+    reasoningEffort: 'high',
+  },
+  {
+    label: 'gemini-3.8-flash (medium)',
+    modelId: 'google:gemini-3.8-flash',
+    reasoningEffort: 'medium',
+  },
+  {
+    label: 'gemini-4-argon (high)',
+    modelId: 'google:gemini-4-argon',
+    reasoningEffort: 'high',
+  },
+];
+
+export function parseAvailableModels(
+  env: NodeJS.ProcessEnv = process.env
+): ModelPresetOption[] {
+  const raw = env.FOLIO_MODELS?.trim();
+  if (!raw) {
+    return DEFAULT_AVAILABLE_MODELS;
+  }
+
+  const parsed: ModelPresetOption[] = [];
+  for (const item of raw.split(',')) {
+    const trimmed = item.trim();
+    if (!trimmed) {
+      continue;
+    }
+
+    let reasoningEffort: 'low' | 'medium' | 'high' = 'high';
+    let modelPart = trimmed;
+
+    const parenMatch = trimmed.match(/^(.*?)\s*\(\s*(low|medium|high)\s*\)$/i);
+    if (parenMatch) {
+      modelPart = parenMatch[1].trim();
+      reasoningEffort = parenMatch[2].toLowerCase() as 'low' | 'medium' | 'high';
+    } else {
+      const colonEffortMatch = trimmed.match(/^(.*?):(low|medium|high)$/i);
+      if (colonEffortMatch) {
+        modelPart = colonEffortMatch[1].trim();
+        reasoningEffort = colonEffortMatch[2].toLowerCase() as
+          | 'low'
+          | 'medium'
+          | 'high';
+      }
+    }
+
+    if (!modelPart) {
+      continue;
+    }
+
+    let provider = '';
+    let shortModelName = modelPart;
+    if (modelPart.includes(':')) {
+      const [rawProvider, ...rest] = modelPart.split(':');
+      provider =
+        rawProvider.toLowerCase() === 'gemini'
+          ? 'google'
+          : rawProvider.toLowerCase();
+      shortModelName = rest.join(':').trim();
+    } else if (/^claude/i.test(modelPart)) {
+      provider = 'anthropic';
+    } else if (/^(gpt|o1|o3|o4)/i.test(modelPart)) {
+      provider = 'openai';
+    } else {
+      provider = 'google';
+    }
+
+    const modelId = `${provider}:${shortModelName}`;
+    const label = `${shortModelName} (${reasoningEffort})`;
+    parsed.push({ label, modelId, reasoningEffort });
+  }
+
+  return parsed.length > 0 ? parsed : DEFAULT_AVAILABLE_MODELS;
+}
+
 import * as path from 'node:path';
 
 export function createApp(options: CreateAppOptions): Hono {
@@ -326,6 +412,8 @@ export function createApp(options: CreateAppOptions): Hono {
     const loaded = await store.loadDocument(docId);
     const settings = await store.getSettings(getDefaultModelId());
     const profile = await profileStore.loadProfile();
+    const availableModels = parseAvailableModels(process.env);
+    const hasEnvModels = Boolean(process.env.FOLIO_MODELS?.trim());
 
     if (!loaded.document) {
       return c.json({
@@ -333,6 +421,7 @@ export function createApp(options: CreateAppOptions): Hono {
         blocks: [],
         toc: [],
         settings,
+        ...(hasEnvModels ? { availableModels } : {}),
         workspaceDir: store.workspaceDir,
         workspaces: Array.from(knownWorkspaces),
         ...(options.profilePath || hasLearnerProfileContent(profile)
@@ -350,6 +439,7 @@ export function createApp(options: CreateAppOptions): Hono {
       activeChat: loaded.activeChat,
       pendingEdits: loaded.pendingEdits,
       settings,
+      availableModels,
       workspaceDir: store.workspaceDir,
       workspaces: Array.from(knownWorkspaces),
       profile,

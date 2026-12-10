@@ -303,4 +303,164 @@ describe('SidebarControls (Epic 02 — BYOM, Pedagogical Profile & Workspace UI)
     expect(screen.queryByLabelText('Workspace directory path')).toBeNull();
     expect(screen.queryByRole('button', { name: /Switch workspace/i })).toBeNull();
   });
+
+  it('renders top-of-page model selection dropdown with default and .env FOLIO_MODELS options and updates modelId + reasoningEffort via PUT /api/settings', async () => {
+    const { parseAvailableModels } = await import('../../server/app.js');
+
+    // Default models when FOLIO_MODELS is unset
+    const defaultModels = parseAvailableModels({});
+    expect(defaultModels).toEqual([
+      {
+        label: 'gemini-3.8-flash (high)',
+        modelId: 'google:gemini-3.8-flash',
+        reasoningEffort: 'high',
+      },
+      {
+        label: 'gemini-3.8-flash (medium)',
+        modelId: 'google:gemini-3.8-flash',
+        reasoningEffort: 'medium',
+      },
+      {
+        label: 'gemini-4-argon (high)',
+        modelId: 'google:gemini-4-argon',
+        reasoningEffort: 'high',
+      },
+    ]);
+
+    // Custom models configured via FOLIO_MODELS in .env
+    const envModels = parseAvailableModels({
+      FOLIO_MODELS:
+        'gemini-3.8-flash (high), gemini-3.8-flash (medium), gemini-4-argon (high), openai:o3 (medium)',
+    });
+    expect(envModels).toHaveLength(4);
+    expect(envModels[3]).toEqual({
+      label: 'o3 (medium)',
+      modelId: 'openai:o3',
+      reasoningEffort: 'medium',
+    });
+
+    const initialDocPayload = {
+      document: {
+        id: 'index',
+        title: 'Quantum Electrodynamics',
+        filename: 'index.md',
+        parentId: null,
+        parentBlockId: null,
+        childDocIds: [],
+      },
+      documents: {
+        index: {
+          id: 'index',
+          title: 'Quantum Electrodynamics',
+          filename: 'index.md',
+          parentId: null,
+          parentBlockId: null,
+          childDocIds: [],
+        },
+      },
+      blocks: [{ id: 'b-001', markdown: '## Propagators' }],
+      toc: [{ level: 2, text: 'Propagators', blockId: 'b-001' }],
+      activeChat: null,
+      pendingEdits: [],
+      modelId: 'google:gemini-3.8-flash',
+      settings: {
+        modelId: 'google:gemini-3.8-flash',
+        reasoningEffort: 'high',
+        activeProfileId: 'intuitive-physical',
+        customSystemPrompt: '',
+      },
+      availableModels: defaultModels,
+      workspaceDir: '/tmp/workspace-qed',
+      workspaces: ['/tmp/workspace-qed'],
+    };
+
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/doc' && (!init?.method || init.method === 'GET')) {
+        return new Response(JSON.stringify(initialDocPayload), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url === '/api/settings' && init?.method === 'PUT') {
+        const body = JSON.parse(String(init.body));
+        const nextSettings = {
+          ...initialDocPayload.settings,
+          ...body,
+        };
+        initialDocPayload.settings = nextSettings;
+        initialDocPayload.modelId = nextSettings.modelId;
+        return new Response(
+          JSON.stringify({
+            settings: nextSettings,
+            modelId: nextSettings.modelId,
+          }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }
+        );
+      }
+      return new Response(JSON.stringify({ error: 'Not found' }), { status: 404 });
+    });
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { level: 1, name: 'Quantum Electrodynamics' })
+      ).toBeTruthy();
+    });
+
+    const topModelSelect = screen.getByLabelText(
+      'Model Selection'
+    ) as HTMLSelectElement;
+    const optionLabels = Array.from(topModelSelect.options).map((o) => o.text);
+    expect(optionLabels).toEqual([
+      'gemini-3.8-flash (high)',
+      'gemini-3.8-flash (medium)',
+      'gemini-4-argon (high)',
+    ]);
+    expect(topModelSelect.value).toBe('google:gemini-3.8-flash|high');
+
+    fireEvent.change(topModelSelect, {
+      target: { value: 'google:gemini-3.8-flash|medium' },
+    });
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/settings',
+        expect.objectContaining({
+          method: 'PUT',
+          body: JSON.stringify({
+            modelId: 'google:gemini-3.8-flash',
+            reasoningEffort: 'medium',
+          }),
+        })
+      );
+      expect(
+        (screen.getByLabelText('Model Selection') as HTMLSelectElement).value
+      ).toBe('google:gemini-3.8-flash|medium');
+    });
+
+    fireEvent.change(topModelSelect, {
+      target: { value: 'google:gemini-4-argon|high' },
+    });
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/settings',
+        expect.objectContaining({
+          method: 'PUT',
+          body: JSON.stringify({
+            modelId: 'google:gemini-4-argon',
+            reasoningEffort: 'high',
+          }),
+        })
+      );
+      expect(
+        (screen.getByLabelText('Model Selection') as HTMLSelectElement).value
+      ).toBe('google:gemini-4-argon|high');
+    });
+  });
 });

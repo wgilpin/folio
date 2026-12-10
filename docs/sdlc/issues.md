@@ -107,5 +107,13 @@ Wired an `AbortController` in `handleSeed` / `handleCancelSeed` in `src/client/A
 
 Added `handleDownloadCellMarkdown` and a **Download MD** (`cell-download-md-btn-<blockId>`) action in `overflow-menu-<blockId>` in `src/client/components/ConceptBlockCard.tsx` that strips `<!-- folio:block ... -->` comments and downloads `<blockId>.md`. Proved by `src/client/__tests__/Workbench.test.tsx` (`downloads a single Concept Block cell as clean Markdown (.md) from the block overflow menu`).
 
+## ISS-14 — Add a top-of-page model selection dropdown populated from `.env` (`FOLIO_MODELS`), starting with `gemini-3.8-flash (high)`, `gemini-3.8-flash (medium)`, and `gemini-4-argon (high)`
+
+**Raised:** 2026-11-06
+**Status:** fixed 2026-11-06
+**Lands in:** fixed on main
+
+Added `parseAvailableModels` (reading `FOLIO_MODELS` from `.env`, defaulting to `gemini-3.8-flash (high)`, `gemini-3.8-flash (medium)`, and `gemini-4-argon (high)`) in `src/server/app.ts` and a top-of-page model selection dropdown (`top-model-select`) in `src/client/App.tsx` wired to `PUT /api/settings`. Proved by `src/client/__tests__/SidebarControls.test.tsx` (`renders top-of-page model selection dropdown with default and .env FOLIO_MODELS options and updates modelId + reasoningEffort via PUT /api/settings`).
+
 
 

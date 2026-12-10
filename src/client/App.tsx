@@ -7,6 +7,7 @@ import {
   type LearnerProfile,
   type NotebookSettings,
   type PendingSuggestedEdit,
+  type ReasoningEffort,
   type SeedSourceInput,
   type TocItem,
   type TopicFamiliarity,
@@ -18,6 +19,30 @@ import { SeedModal } from './components/SeedModal.js';
 import { SidebarTree } from './components/SidebarTree.js';
 import { restoreScroll, scrollToPosition } from './scroll.js';
 
+export interface ModelPresetOption {
+  label: string;
+  modelId: string;
+  reasoningEffort: ReasoningEffort;
+}
+
+const DEFAULT_AVAILABLE_MODELS: ModelPresetOption[] = [
+  {
+    label: 'gemini-3.8-flash (high)',
+    modelId: 'google:gemini-3.8-flash',
+    reasoningEffort: 'high',
+  },
+  {
+    label: 'gemini-3.8-flash (medium)',
+    modelId: 'google:gemini-3.8-flash',
+    reasoningEffort: 'medium',
+  },
+  {
+    label: 'gemini-4-argon (high)',
+    modelId: 'google:gemini-4-argon',
+    reasoningEffort: 'high',
+  },
+];
+
 interface DocApiResponse {
   document: DocumentNode | null;
   documents?: Record<string, DocumentNode>;
@@ -27,6 +52,7 @@ interface DocApiResponse {
   pendingEdits?: PendingSuggestedEdit[];
   modelId: string;
   settings?: NotebookSettings;
+  availableModels?: ModelPresetOption[];
   workspaceDir?: string;
   workspaces?: string[];
   profile?: LearnerProfile;
@@ -58,6 +84,9 @@ export function App(): React.ReactElement {
     activeProfileId: 'intuitive-physical',
     customSystemPrompt: '',
   });
+  const [availableModels, setAvailableModels] = useState<ModelPresetOption[]>(
+    DEFAULT_AVAILABLE_MODELS
+  );
   const [workspaceDir, setWorkspaceDir] = useState<string>('');
   const [workspaces, setWorkspaces] = useState<string[]>([]);
   const [profile, setProfile] = useState<LearnerProfile>({ topics: {} });
@@ -116,6 +145,9 @@ export function App(): React.ReactElement {
     } else if (payload.modelId) {
       setModelId(payload.modelId);
       setSettings((prev) => ({ ...prev, modelId: payload.modelId }));
+    }
+    if (payload.availableModels && payload.availableModels.length > 0) {
+      setAvailableModels(payload.availableModels);
     }
     if (payload.workspaceDir !== undefined) {
       setWorkspaceDir(payload.workspaceDir);
@@ -1005,6 +1037,18 @@ export function App(): React.ReactElement {
     }
   }
 
+  const effectiveModelId = settings.modelId || modelId;
+  const effectiveReasoningEffort: ReasoningEffort =
+    settings.reasoningEffort ?? 'high';
+  const currentTopModelKey = `${effectiveModelId}|${effectiveReasoningEffort}`;
+  const selectedTopModelValue = availableModels.some(
+    (m) => `${m.modelId}|${m.reasoningEffort}` === currentTopModelKey
+  )
+    ? currentTopModelKey
+    : availableModels[0]
+    ? `${availableModels[0].modelId}|${availableModels[0].reasoningEffort}`
+    : currentTopModelKey;
+
   return (
     <div
       style={{
@@ -1047,7 +1091,61 @@ export function App(): React.ReactElement {
           minWidth: 0,
         }}
       >
-        <div style={{ width: '100%', maxWidth: '720px', minWidth: 0 }}>
+        <div style={{ width: '100%', maxWidth: '1440px', minWidth: 0 }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'flex-end',
+              alignItems: 'center',
+              gap: '8px',
+              marginBottom: '16px',
+              fontFamily: "'Inter', system-ui, sans-serif",
+            }}
+          >
+            <label
+              htmlFor="top-model-select"
+              style={{
+                fontSize: '12px',
+                fontWeight: 500,
+                color: '#65635E',
+              }}
+            >
+              Model
+            </label>
+            <select
+              id="top-model-select"
+              aria-label="Model Selection"
+              data-testid="top-model-select"
+              value={selectedTopModelValue}
+              onChange={(e) => {
+                const [nextModelId, nextEffort] = e.target.value.split('|');
+                if (nextModelId) {
+                  void handleUpdateSettings({
+                    modelId: nextModelId,
+                    reasoningEffort: (nextEffort as ReasoningEffort) || 'high',
+                  });
+                }
+              }}
+              style={{
+                fontFamily: "'JetBrains Mono', monospace",
+                fontSize: '12px',
+                color: '#18181B',
+                backgroundColor: '#FFFFFF',
+                border: '1px solid #E4DFD7',
+                borderRadius: '6px',
+                padding: '4px 8px',
+              }}
+            >
+              {availableModels.map((opt) => {
+                const optKey = `${opt.modelId}|${opt.reasoningEffort}`;
+                return (
+                  <option key={optKey} value={optKey}>
+                    {opt.label}
+                  </option>
+                );
+              })}
+            </select>
+          </div>
           {isLoading ? (
             <div
               style={{

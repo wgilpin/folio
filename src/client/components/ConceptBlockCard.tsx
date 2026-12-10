@@ -693,7 +693,7 @@ export function ConceptBlockCard({
             fontSize: '17px',
             lineHeight: 1.65,
             color: '#18181B',
-            maxWidth: '68ch',
+            maxWidth: '100%',
             minWidth: 0,
             overflowWrap: 'break-word',
             wordBreak: 'break-word',
