@@ -88,9 +88,73 @@ export const DocumentNodeSchema = z.object({
   prerequisites: z.array(z.string()).optional(),
   prerequisiteDocIds: z.record(z.string(), z.string()).optional(),
   sourceAttachment: SourceAttachmentSchema.optional(),
+  lastOpenedAt: z.string().optional(),
 });
 
 export type DocumentNode = z.infer<typeof DocumentNodeSchema>;
+
+function parseTimestampMs(iso?: string): number {
+  if (!iso) return Number.NEGATIVE_INFINITY;
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? ms : Number.NEGATIVE_INFINITY;
+}
+
+export function getDocumentRecencyMs(
+  docId: string,
+  documents: Record<string, DocumentNode>,
+  ancestors: Set<string> = new Set()
+): number {
+  if (ancestors.has(docId)) {
+    return Number.NEGATIVE_INFINITY;
+  }
+  const doc = documents[docId];
+  if (!doc) {
+    return Number.NEGATIVE_INFINITY;
+  }
+
+  ancestors.add(docId);
+  let maxMs = parseTimestampMs(doc.lastOpenedAt);
+  for (const childId of doc.childDocIds) {
+    const childMs = getDocumentRecencyMs(childId, documents, ancestors);
+    if (childMs > maxMs) {
+      maxMs = childMs;
+    }
+  }
+  ancestors.delete(docId);
+  return maxMs;
+}
+
+export function sortDocumentsByRecentlyOpened(
+  docs: DocumentNode[],
+  documents: Record<string, DocumentNode>
+): DocumentNode[] {
+  const recencyCache = new Map<string, number>();
+  const getRecency = (doc: DocumentNode): number => {
+    const cached = recencyCache.get(doc.id);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const subtreeMs = getDocumentRecencyMs(doc.id, documents);
+    const ownMs = parseTimestampMs(doc.lastOpenedAt);
+    const effective = subtreeMs > ownMs ? subtreeMs : ownMs;
+    recencyCache.set(doc.id, effective);
+    return effective;
+  };
+
+  return [...docs].sort((a, b) => {
+    const recencyA = getRecency(a);
+    const recencyB = getRecency(b);
+    if (recencyA !== recencyB) {
+      return recencyB - recencyA;
+    }
+    const ownA = parseTimestampMs(a.lastOpenedAt);
+    const ownB = parseTimestampMs(b.lastOpenedAt);
+    if (ownA !== ownB) {
+      return ownB - ownA;
+    }
+    return 0;
+  });
+}
 
 export const PendingSuggestedEditSchema = z.object({
   id: z.string(),

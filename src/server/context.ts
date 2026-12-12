@@ -22,7 +22,7 @@ export async function buildBoundedCellContext(
   docId: string,
   blockId: string
 ): Promise<BoundedCellContext> {
-  const loaded = await store.loadDocument(docId);
+  const loaded = await store.loadDocument(docId, { recordOpen: false });
   if (!loaded.document) {
     throw new Error(`Document not found: ${docId}`);
   }
@@ -43,7 +43,9 @@ export async function buildBoundedCellContext(
 
   while (currentParentId && !visited.has(currentParentId)) {
     visited.add(currentParentId);
-    const parentLoaded = await store.loadDocument(currentParentId);
+    const parentLoaded = await store.loadDocument(currentParentId, {
+      recordOpen: false,
+    });
     if (!parentLoaded.document) {
       break;
     }
@@ -78,7 +80,7 @@ export async function buildDocumentContext(
   store: WorkspaceStore,
   docId: string
 ): Promise<DocumentContext> {
-  const loaded = await store.loadDocument(docId);
+  const loaded = await store.loadDocument(docId, { recordOpen: false });
   if (!loaded.document) {
     throw new Error(`Document not found: ${docId}`);
   }
@@ -89,7 +91,9 @@ export async function buildDocumentContext(
 
   while (currentParentId && !visited.has(currentParentId)) {
     visited.add(currentParentId);
-    const parentLoaded = await store.loadDocument(currentParentId);
+    const parentLoaded = await store.loadDocument(currentParentId, {
+      recordOpen: false,
+    });
     if (!parentLoaded.document) {
       break;
     }

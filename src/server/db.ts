@@ -32,6 +32,7 @@ export function initializeSchema(db: DatabaseSync): void {
       prerequisites_json TEXT,
       prerequisite_doc_ids_json TEXT,
       source_attachment_json TEXT,
+      last_opened_at TEXT,
       sort_order INTEGER NOT NULL DEFAULT 0
     );
 
@@ -97,6 +98,12 @@ export function initializeSchema(db: DatabaseSync): void {
   } catch {
     // Column already exists
   }
+
+  try {
+    db.exec('ALTER TABLE documents ADD COLUMN last_opened_at TEXT');
+  } catch {
+    // Column already exists
+  }
 }
 
 function extractPrimaryHeading(block: ConceptBlock): string | null {
@@ -129,8 +136,9 @@ export function writeStateToSqlite(
         prerequisites_json,
         prerequisite_doc_ids_json,
         source_attachment_json,
+        last_opened_at,
         sort_order
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     const insertTopicLink = db.prepare(`
@@ -155,6 +163,7 @@ export function writeStateToSqlite(
           ? JSON.stringify(doc.prerequisiteDocIds)
           : null,
         doc.sourceAttachment ? JSON.stringify(doc.sourceAttachment) : null,
+        doc.lastOpenedAt ?? null,
         index
       );
 
@@ -308,7 +317,8 @@ export function readStateFromSqlite(db: DatabaseSync): NotebookState {
         child_doc_ids_json,
         prerequisites_json,
         prerequisite_doc_ids_json,
-        source_attachment_json
+        source_attachment_json,
+        last_opened_at
       FROM documents
       ORDER BY sort_order ASC, rowid ASC`
     )
@@ -323,6 +333,7 @@ export function readStateFromSqlite(db: DatabaseSync): NotebookState {
     prerequisites_json: string | null;
     prerequisite_doc_ids_json: string | null;
     source_attachment_json: string | null;
+    last_opened_at: string | null;
   }>;
 
   const documents: Record<string, DocumentNode> = {};
@@ -351,6 +362,7 @@ export function readStateFromSqlite(db: DatabaseSync): NotebookState {
         ? { prerequisiteDocIds }
         : {}),
       ...(sourceAttachment ? { sourceAttachment } : {}),
+      ...(row.last_opened_at ? { lastOpenedAt: row.last_opened_at } : {}),
     };
   }
 

@@ -100,6 +100,7 @@ describe('Sub-document Branching API & Multi-level Ancestor Context (Epic 01)', 
       parentId: 'index',
       parentBlockId: 'blk_02',
       childDocIds: [],
+      lastOpenedAt: expect.any(String),
     });
     expect(body.blocks).toHaveLength(4);
     expect(body.blocks[0].id).toBe('blk_00');
@@ -134,6 +135,7 @@ describe('Sub-document Branching API & Multi-level Ancestor Context (Epic 01)', 
       parentId: 'index',
       parentBlockId: 'blk_02',
       childDocIds: [],
+      lastOpenedAt: expect.any(String),
     });
   });
 

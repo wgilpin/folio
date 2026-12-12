@@ -93,6 +93,7 @@ describe('Document API routes', () => {
       parentId: null,
       parentBlockId: null,
       childDocIds: [],
+      lastOpenedAt: expect.any(String),
     });
     expect(body.blocks).toHaveLength(4);
     expect(body.blocks[0].id).toBe('blk_01');
@@ -335,6 +336,61 @@ describe('Document API routes', () => {
       },
     });
     expect(validRemoteUserRes.status).toBe(200);
+  });
+
+  it('records and persists lastOpenedAt when opening documents via GET /api/doc without mutating on markdown reads', async () => {
+    const seedGenerator = vi
+      .fn()
+      .mockResolvedValueOnce({
+        title: 'Alpha Topic',
+        blocks: ['## 1. A1', '## 2. A2', '## 3. A3', '## 4. A4'],
+      })
+      .mockResolvedValueOnce({
+        title: 'Beta Topic',
+        blocks: ['## 1. B1', '## 2. B2', '## 3. B3', '## 4. B4'],
+      });
+
+    const app = createApp({
+      workspaceDir: tempDir,
+      seedGenerator,
+      modelId: 'anthropic:claude-opus-4-6',
+    });
+
+    await app.request('/api/doc/seed', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: 'Alpha Topic' }),
+    });
+    await app.request('/api/doc/seed', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: 'Beta Topic' }),
+    });
+
+    const beforeOpenState = await new WorkspaceStore(tempDir).loadState();
+    const alphaSeededAt = beforeOpenState.documents['alpha-topic'].lastOpenedAt!;
+    const betaSeededAt = beforeOpenState.documents['beta-topic'].lastOpenedAt!;
+    expect(Date.parse(betaSeededAt)).toBeGreaterThan(Date.parse(alphaSeededAt));
+
+    // Read-only markdown fetch should NOT update lastOpenedAt
+    const mdRes = await app.request('/api/doc/markdown?id=alpha-topic');
+    expect(mdRes.status).toBe(200);
+    const afterMdState = await new WorkspaceStore(tempDir).loadState();
+    expect(afterMdState.documents['alpha-topic'].lastOpenedAt).toBe(alphaSeededAt);
+
+    // Opening Alpha Topic via GET /api/doc?id=alpha-topic records a newer lastOpenedAt and persists to SQLite
+    const openAlphaRes = await app.request('/api/doc?id=alpha-topic');
+    expect(openAlphaRes.status).toBe(200);
+    const openAlphaBody = await openAlphaRes.json();
+    const alphaReopenedAt = openAlphaBody.documents['alpha-topic'].lastOpenedAt;
+    expect(Date.parse(alphaReopenedAt)).toBeGreaterThan(Date.parse(betaSeededAt));
+
+    // Verify persistence across a fresh WorkspaceStore instance
+    const reloadedState = await new WorkspaceStore(tempDir).loadState();
+    expect(reloadedState.documents['alpha-topic'].lastOpenedAt).toBe(
+      alphaReopenedAt
+    );
+    expect(reloadedState.documents['beta-topic'].lastOpenedAt).toBe(betaSeededAt);
   });
 });
 

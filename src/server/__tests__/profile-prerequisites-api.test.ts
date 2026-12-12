@@ -250,6 +250,7 @@ describe('Learner Profile & Prerequisite Seeding API (Phase 05 Epic 01)', () => 
       parentBlockId: 'blk_00',
       childDocIds: [],
       prerequisites: ['Single-Variable Calculus', 'Linear Algebra'],
+      lastOpenedAt: expect.any(String),
     });
     expect(
       prereqBody.documents['hamiltonian-mechanics'].childDocIds

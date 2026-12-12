@@ -584,4 +584,157 @@ describe('Sub-Document Branching, SubDocLinkCard, SidebarTree & Breadcrumb Navig
       within(sidebar).queryByRole('button', { name: 'Open document Hilbert Spaces' })
     ).not.toBeInTheDocument();
   });
+
+  it('sorts root and child documents in SidebarTree by recently opened and updates order when opening documents', async () => {
+    const user = userEvent.setup();
+    let tick = Date.parse('2026-12-12T10:10:00.000Z');
+
+    let documentsState: Record<string, DocumentNode> = {
+      'alpha-notes': {
+        id: 'alpha-notes',
+        title: 'Alpha Notes',
+        filename: 'alpha-notes.md',
+        parentId: null,
+        parentBlockId: null,
+        childDocIds: ['alpha-old-child', 'alpha-recent-child'],
+        lastOpenedAt: '2026-12-12T10:00:00.000Z',
+      },
+      'alpha-old-child': {
+        id: 'alpha-old-child',
+        title: 'Alpha Old Child',
+        filename: 'alpha-old-child.md',
+        parentId: 'alpha-notes',
+        parentBlockId: 'blk_01',
+        childDocIds: [],
+        lastOpenedAt: '2026-12-12T09:50:00.000Z',
+      },
+      'alpha-recent-child': {
+        id: 'alpha-recent-child',
+        title: 'Alpha Recent Child',
+        filename: 'alpha-recent-child.md',
+        parentId: 'alpha-notes',
+        parentBlockId: 'blk_01',
+        childDocIds: [],
+        lastOpenedAt: '2026-12-12T10:02:00.000Z',
+      },
+      'beta-notes': {
+        id: 'beta-notes',
+        title: 'Beta Notes',
+        filename: 'beta-notes.md',
+        parentId: null,
+        parentBlockId: null,
+        childDocIds: ['beta-child'],
+        lastOpenedAt: '2026-12-12T10:05:00.000Z',
+      },
+      'beta-child': {
+        id: 'beta-child',
+        title: 'Beta Child',
+        filename: 'beta-child.md',
+        parentId: 'beta-notes',
+        parentBlockId: 'blk_01',
+        childDocIds: [],
+      },
+      'unopened-notes': {
+        id: 'unopened-notes',
+        title: 'Unopened Notes',
+        filename: 'unopened-notes.md',
+        parentId: null,
+        parentBlockId: null,
+        childDocIds: [],
+      },
+    };
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.startsWith('/api/doc') && (!init?.method || init.method === 'GET')) {
+        const parsed = new URL(url, 'http://localhost');
+        const requestedId = parsed.searchParams.get('id');
+        const docId = requestedId ?? 'beta-notes';
+        if (requestedId && documentsState[docId]) {
+          tick += 1000;
+          documentsState = {
+            ...documentsState,
+            [docId]: {
+              ...documentsState[docId],
+              lastOpenedAt: new Date(tick).toISOString(),
+            },
+          };
+        }
+        const doc = documentsState[docId];
+        return new Response(
+          JSON.stringify({
+            document: doc,
+            documents: documentsState,
+            blocks: [{ id: 'blk_01', markdown: `## 1. ${doc.title}\n\nBody.` }],
+            toc: [{ level: 2, text: `1. ${doc.title}`, blockId: 'blk_01' }],
+            modelId: 'google:gemini-4-neon',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 404 });
+    });
+
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<App />);
+
+    expect(
+      await screen.findByRole('heading', { name: 'Beta Notes' })
+    ).toBeInTheDocument();
+
+    const getNavOrder = () => {
+      const sidebar = screen.getByRole('navigation', { name: 'Notebook Sidebar' });
+      return within(sidebar)
+        .getAllByRole('button', { name: /^Open document / })
+        .map((btn) => btn.getAttribute('aria-label')?.replace(/^Open document /, ''));
+    };
+
+    // Initial order: Beta Notes (10:05) -> Beta Child, Alpha Notes (subtree 10:02) -> Alpha Recent Child (10:02) -> Alpha Old Child (09:50), Unopened Notes
+    expect(getNavOrder()).toEqual([
+      'Beta Notes',
+      'Beta Child',
+      'Alpha Notes',
+      'Alpha Recent Child',
+      'Alpha Old Child',
+      'Unopened Notes',
+    ]);
+
+    // Opening Alpha Old Child bubbles Alpha Notes to top and puts Alpha Old Child ahead of Alpha Recent Child
+    const sidebar = screen.getByRole('navigation', { name: 'Notebook Sidebar' });
+    await user.click(
+      within(sidebar).getByRole('button', { name: 'Open document Alpha Old Child' })
+    );
+
+    expect(
+      await screen.findByRole('heading', { name: 'Alpha Old Child' })
+    ).toBeInTheDocument();
+
+    expect(getNavOrder()).toEqual([
+      'Alpha Notes',
+      'Alpha Old Child',
+      'Alpha Recent Child',
+      'Beta Notes',
+      'Beta Child',
+      'Unopened Notes',
+    ]);
+
+    // Opening previously unopened root moves it to the very top
+    await user.click(
+      within(sidebar).getByRole('button', { name: 'Open document Unopened Notes' })
+    );
+
+    expect(
+      await screen.findByRole('heading', { name: 'Unopened Notes' })
+    ).toBeInTheDocument();
+
+    expect(getNavOrder()).toEqual([
+      'Unopened Notes',
+      'Alpha Notes',
+      'Alpha Old Child',
+      'Alpha Recent Child',
+      'Beta Notes',
+      'Beta Child',
+    ]);
+  });
 });

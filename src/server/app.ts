@@ -337,7 +337,7 @@ export function createApp(options: CreateAppOptions): Hono {
     rawDocId?: string
   ) => {
     await ensureWorkspaceInitialized();
-    const loaded = await store.loadDocument(rawDocId);
+    const loaded = await store.loadDocument(rawDocId, { recordOpen: false });
     if (!loaded.document) {
       return c.json(
         { error: `Document "${rawDocId ?? 'index'}" not found` },
@@ -419,7 +419,7 @@ export function createApp(options: CreateAppOptions): Hono {
   app.get('/api/doc', async (c) => {
     await ensureWorkspaceInitialized();
     const docId = c.req.query('id');
-    const loaded = await store.loadDocument(docId);
+    const loaded = await store.loadDocument(docId, { recordOpen: true });
     const settings = await store.getSettings(getDefaultModelId());
     const profile = await profileStore.loadProfile();
     const availableModels = parseAvailableModels(process.env);
@@ -685,7 +685,7 @@ export function createApp(options: CreateAppOptions): Hono {
       }
     }
 
-    const loaded = await store.loadDocument();
+    const loaded = await store.loadDocument(undefined, { recordOpen: true });
     const settings = await store.getSettings(getDefaultModelId());
 
     return c.json({
@@ -1644,7 +1644,9 @@ export function createApp(options: CreateAppOptions): Hono {
       const settings = await store.getSettings(getDefaultModelId());
       const profile = await profileStore.loadProfile();
 
-      const initialParentDoc = (await store.loadDocument(docId)).document;
+      const initialParentDoc = (
+        await store.loadDocument(docId, { recordOpen: false })
+      ).document;
       const initialPrereqDocIds = {
         ...(initialParentDoc?.prerequisiteDocIds ?? {}),
       };

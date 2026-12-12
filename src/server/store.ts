@@ -4,6 +4,7 @@ import {
   NotebookSettingsSchema,
   NotebookStateSchema,
   getConciseTitle,
+  sortDocumentsByRecentlyOpened,
   type BranchResult,
   type ConceptBlock,
   type DocumentIntegrateResult,
@@ -140,6 +141,23 @@ function splitMarkdownContent(markdown: string, offset?: number): [string, strin
 
 export class WorkspaceStore {
   constructor(public readonly workspaceDir: string) {}
+
+  private nextOpenedBaseMs(state: NotebookState): number {
+    let maxMs = 0;
+    for (const doc of Object.values(state.documents)) {
+      if (doc.lastOpenedAt) {
+        const parsed = Date.parse(doc.lastOpenedAt);
+        if (Number.isFinite(parsed) && parsed > maxMs) {
+          maxMs = parsed;
+        }
+      }
+    }
+    return Math.max(Date.now(), maxMs + 1);
+  }
+
+  private nextOpenedTimestamp(state: NotebookState, offsetMs = 0): string {
+    return new Date(this.nextOpenedBaseMs(state) + offsetMs).toISOString();
+  }
 
   private resolveStateSettings(
     state: NotebookState,
@@ -328,6 +346,7 @@ export class WorkspaceStore {
       parentBlockId: null,
       prerequisites,
       ...(sourceAttachment ? { sourceAttachment } : {}),
+      lastOpenedAt: this.nextOpenedTimestamp(state),
     });
   }
 
@@ -358,7 +377,10 @@ export class WorkspaceStore {
     }
   }
 
-  async loadDocument(requestedDocId?: string): Promise<LoadedDocument> {
+  async loadDocument(
+    requestedDocId?: string,
+    options?: { recordOpen?: boolean }
+  ): Promise<LoadedDocument> {
     const docId = await this.resolveDocId(requestedDocId);
     const state = await this.loadState();
     const settings = this.resolveStateSettings(state);
@@ -411,7 +433,9 @@ export class WorkspaceStore {
     const blocks = parseMarkdownBlocks(rawMarkdown);
     const toc = extractToc(blocks);
 
+    let isNewDocNode = false;
     if (!docNode) {
+      isNewDocNode = true;
       const inferredTitle =
         toc.find((item) => item.level === 1)?.text ??
         toc[0]?.text ??
@@ -429,7 +453,21 @@ export class WorkspaceStore {
       state.documents[docId] = docNode;
     }
 
-    if (state.activeDocId !== docId && state.documents[docId]) {
+    if (options?.recordOpen === true && state.documents[docId]) {
+      docNode = {
+        ...docNode,
+        lastOpenedAt: this.nextOpenedTimestamp(state),
+      };
+      state.documents[docId] = docNode;
+      state.activeDocId = docId;
+      await this.saveState(state, { [docId]: blocks });
+    } else if (options?.recordOpen === false) {
+      if (isNewDocNode && state.documents[docId]) {
+        await this.saveState(state, { [docId]: blocks });
+      } else if (state.documents[docId]) {
+        await syncDocumentBlocksToSqlite(this.workspaceDir, docId, blocks);
+      }
+    } else if ((isNewDocNode || state.activeDocId !== docId) && state.documents[docId]) {
       state.activeDocId = docId;
       await this.saveState(state, { [docId]: blocks });
     } else if (state.documents[docId]) {
@@ -459,6 +497,7 @@ export class WorkspaceStore {
       prerequisites?: string[];
       prerequisiteDocIds?: Record<string, string>;
       sourceAttachment?: SourceAttachment;
+      lastOpenedAt?: string;
     }
   ): Promise<LoadedDocument> {
     const docId = options?.id ?? 'index';
@@ -489,6 +528,8 @@ export class WorkspaceStore {
 
     const resolvedSourceAttachment =
       options?.sourceAttachment ?? existing?.sourceAttachment;
+    const resolvedLastOpenedAt =
+      options?.lastOpenedAt ?? existing?.lastOpenedAt;
 
     const docNode: DocumentNode = {
       id: docId,
@@ -508,6 +549,7 @@ export class WorkspaceStore {
       ...(resolvedSourceAttachment
         ? { sourceAttachment: resolvedSourceAttachment }
         : {}),
+      ...(resolvedLastOpenedAt ? { lastOpenedAt: resolvedLastOpenedAt } : {}),
     };
 
     state.documents[docId] = docNode;
@@ -639,7 +681,7 @@ export class WorkspaceStore {
       throw new Error('Resolve pending suggested edits first');
     }
 
-    const loaded = await this.loadDocument(docId);
+    const loaded = await this.loadDocument(docId, { recordOpen: false });
     if (!loaded.document) {
       throw new Error(`Document not found: ${docId}`);
     }
@@ -884,7 +926,7 @@ export class WorkspaceStore {
       throw new Error('Resolve pending suggested edits first');
     }
 
-    const parentLoaded = await this.loadDocument(docId);
+    const parentLoaded = await this.loadDocument(docId, { recordOpen: false });
     if (!parentLoaded.document) {
       throw new Error(`Document not found: ${docId}`);
     }
@@ -928,10 +970,11 @@ export class WorkspaceStore {
     const allocatedDocIds = new Set<string>();
     const claimedPrereqTopics = new Set<string>();
     const createdDocs: { docNode: DocumentNode; blocks: ConceptBlock[] }[] = [];
+    const branchOpenedBaseMs = this.nextOpenedBaseMs(state);
 
     await fs.mkdir(this.workspaceDir, { recursive: true });
 
-    for (const item of branchItems) {
+    for (const [itemIndex, item] of branchItems.entries()) {
       const conciseChildTitle = getConciseTitle(item.title, item.shortTitle);
       const baseSlug = slugifyTitle(conciseChildTitle);
       let childDocId = baseSlug;
@@ -1075,6 +1118,9 @@ export class WorkspaceStore {
         Object.keys(childPrerequisiteDocIds).length > 0
           ? { prerequisiteDocIds: childPrerequisiteDocIds }
           : {}),
+        lastOpenedAt: new Date(
+          branchOpenedBaseMs + (branchItems.length - 1 - itemIndex)
+        ).toISOString(),
       };
 
       state.documents[childDocId] = childDocNode;
@@ -1131,7 +1177,7 @@ export class WorkspaceStore {
       throw new Error('Resolve pending suggested edits first');
     }
 
-    const loaded = await this.loadDocument(docId);
+    const loaded = await this.loadDocument(docId, { recordOpen: false });
     if (!loaded.document) {
       throw new Error(`Document not found: ${docId}`);
     }
@@ -1220,7 +1266,7 @@ export class WorkspaceStore {
       throw new Error('Resolve pending suggested edits first');
     }
 
-    const parentLoaded = await this.loadDocument(docId);
+    const parentLoaded = await this.loadDocument(docId, { recordOpen: false });
     if (!parentLoaded.document) {
       throw new Error(`Document not found: ${docId}`);
     }
@@ -1242,10 +1288,11 @@ export class WorkspaceStore {
 
     const allocatedDocIds = new Set<string>();
     const createdDocs: { docNode: DocumentNode; blocks: ConceptBlock[] }[] = [];
+    const branchOpenedBaseMs = this.nextOpenedBaseMs(state);
 
     await fs.mkdir(this.workspaceDir, { recursive: true });
 
-    for (const item of branchItems) {
+    for (const [itemIndex, item] of branchItems.entries()) {
       const conciseChildTitle = getConciseTitle(item.title, item.shortTitle);
       const baseSlug = slugifyTitle(conciseChildTitle);
       let childDocId = baseSlug;
@@ -1308,6 +1355,9 @@ export class WorkspaceStore {
         Object.keys(childPrerequisiteDocIds).length > 0
           ? { prerequisiteDocIds: childPrerequisiteDocIds }
           : {}),
+        lastOpenedAt: new Date(
+          branchOpenedBaseMs + (branchItems.length - 1 - itemIndex)
+        ).toISOString(),
       };
 
       await fs.writeFile(
@@ -1516,7 +1566,7 @@ export class WorkspaceStore {
     if (!matchedDoc) {
       return null;
     }
-    return this.loadDocument(matchedDoc.id);
+    return this.loadDocument(matchedDoc.id, { recordOpen: true });
   }
 
   async findRelatedLibraryDocs(
@@ -1648,7 +1698,7 @@ export class WorkspaceStore {
       );
     }
 
-    return this.loadDocument(existingDoc.id);
+    return this.loadDocument(existingDoc.id, { recordOpen: true });
   }
 
   async branchPrerequisiteDocument(
@@ -1661,7 +1711,9 @@ export class WorkspaceStore {
       throw new Error('Resolve pending suggested edits first');
     }
 
-    const parentLoaded = await this.loadDocument(parentDocId);
+    const parentLoaded = await this.loadDocument(parentDocId, {
+      recordOpen: false,
+    });
     if (!parentLoaded.document || parentLoaded.blocks.length === 0) {
       throw new Error(`Document not found: ${parentDocId}`);
     }
@@ -1708,7 +1760,7 @@ export class WorkspaceStore {
     }
 
     const edit = state.pendingEdits[editIndex];
-    const loaded = await this.loadDocument(edit.docId);
+    const loaded = await this.loadDocument(edit.docId, { recordOpen: false });
     if (!loaded.document) {
       throw new Error(`Document not found: ${edit.docId}`);
     }
@@ -1763,7 +1815,7 @@ export class WorkspaceStore {
     state.pendingEdits.splice(editIndex, 1);
     await this.saveState(state);
 
-    return this.loadDocument(edit.docId);
+    return this.loadDocument(edit.docId, { recordOpen: false });
   }
 
   async updateBlock(
@@ -1771,7 +1823,7 @@ export class WorkspaceStore {
     markdown: string,
     docId = 'index'
   ): Promise<LoadedDocument> {
-    const loaded = await this.loadDocument(docId);
+    const loaded = await this.loadDocument(docId, { recordOpen: false });
     if (!loaded.document) {
       throw new Error(`Document not found: ${docId}`);
     }
@@ -1802,7 +1854,7 @@ export class WorkspaceStore {
     done: boolean,
     docId = 'index'
   ): Promise<LoadedDocument> {
-    const loaded = await this.loadDocument(docId);
+    const loaded = await this.loadDocument(docId, { recordOpen: false });
     if (!loaded.document) {
       throw new Error(`Document not found: ${docId}`);
     }
@@ -1843,7 +1895,7 @@ export class WorkspaceStore {
     options?: { offset?: number; docId?: string }
   ): Promise<LoadedDocument> {
     const docId = options?.docId ?? 'index';
-    const loaded = await this.loadDocument(docId);
+    const loaded = await this.loadDocument(docId, { recordOpen: false });
     if (!loaded.document) {
       throw new Error(`Document not found: ${docId}`);
     }
@@ -1880,7 +1932,7 @@ export class WorkspaceStore {
     blockId: string,
     docId = 'index'
   ): Promise<LoadedDocument> {
-    const loaded = await this.loadDocument(docId);
+    const loaded = await this.loadDocument(docId, { recordOpen: false });
     if (!loaded.document) {
       throw new Error(`Document not found: ${docId}`);
     }
@@ -1919,7 +1971,7 @@ export class WorkspaceStore {
     blockId: string,
     docId = 'index'
   ): Promise<LoadedDocument> {
-    const loaded = await this.loadDocument(docId);
+    const loaded = await this.loadDocument(docId, { recordOpen: false });
     if (!loaded.document) {
       throw new Error(`Document not found: ${docId}`);
     }
@@ -2048,18 +2100,19 @@ export class WorkspaceStore {
       if (targetNode.parentId && state.documents[targetNode.parentId]) {
         state.activeDocId = targetNode.parentId;
       } else {
-        const firstRoot = Object.values(state.documents).find(
-          (d) => d.parentId === null
+        const sortedRoots = sortDocumentsByRecentlyOpened(
+          Object.values(state.documents).filter((d) => d.parentId === null),
+          state.documents
         );
         const firstAny = Object.keys(state.documents)[0];
-        state.activeDocId = firstRoot?.id ?? firstAny;
+        state.activeDocId = sortedRoots[0]?.id ?? firstAny;
       }
     }
 
     await this.saveState(state, {});
 
     if (state.activeDocId && state.documents[state.activeDocId]) {
-      return this.loadDocument(state.activeDocId);
+      return this.loadDocument(state.activeDocId, { recordOpen: true });
     }
 
     return {

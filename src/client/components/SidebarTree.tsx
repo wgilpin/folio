@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   getConciseTitle,
+  sortDocumentsByRecentlyOpened,
   type DocumentNode,
   type LearnerProfile,
   type NotebookSettings,
@@ -142,12 +143,14 @@ export function SidebarTree({
   );
 
   const allDocs = Object.values(documents);
-  const rootDocs =
+  const rootDocs = sortDocumentsByRecentlyOpened(
     allDocs.length > 0
       ? allDocs.filter((d) => d.parentId === null)
       : document
       ? [document]
-      : [];
+      : [],
+    documents
+  );
 
   const toggleDocCollapse = (docId: string) => {
     setCollapsedDocIds((prev) => ({
@@ -172,9 +175,12 @@ export function SidebarTree({
   const renderDocTree = (docNode: DocumentNode, depth: number): React.ReactElement => {
     const isActive = document?.id === docNode.id;
     const navTitle = getConciseTitle(docNode.title, docNode.shortTitle);
-    const children = docNode.childDocIds
-      .map((childId) => documents[childId])
-      .filter((c): c is DocumentNode => Boolean(c));
+    const children = sortDocumentsByRecentlyOpened(
+      docNode.childDocIds
+        .map((childId) => documents[childId])
+        .filter((c): c is DocumentNode => Boolean(c)),
+      documents
+    );
     const isBranchCollapsed = Boolean(collapsedDocIds[docNode.id]);
 
     return (
