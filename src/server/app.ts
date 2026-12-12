@@ -146,6 +146,16 @@ export interface ModelPresetOption {
 
 export const DEFAULT_AVAILABLE_MODELS: ModelPresetOption[] = [
   {
+    label: 'gemini-4-neon (high)',
+    modelId: 'google:gemini-4-neon',
+    reasoningEffort: 'high',
+  },
+  {
+    label: 'gemini-4-neon (medium)',
+    modelId: 'google:gemini-4-neon',
+    reasoningEffort: 'medium',
+  },
+  {
     label: 'gemini-3.8-flash (high)',
     modelId: 'google:gemini-3.8-flash',
     reasoningEffort: 'high',

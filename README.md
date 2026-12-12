@@ -54,7 +54,7 @@ Open `.env` and set your active model and corresponding API key. For example:
 ```env
 # Active frontier model (<provider>:<model-id>)
 # Supported providers: anthropic, google (or gemini), openai
-FOLIO_MODEL=anthropic:claude-opus-4-6
+FOLIO_MODEL=google:gemini-4-neon
 
 # Provider API keys (set the key for your active provider)
 ANTHROPIC_API_KEY=sk-ant-...

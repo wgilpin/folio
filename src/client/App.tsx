@@ -27,6 +27,16 @@ export interface ModelPresetOption {
 
 const DEFAULT_AVAILABLE_MODELS: ModelPresetOption[] = [
   {
+    label: 'gemini-4-neon (high)',
+    modelId: 'google:gemini-4-neon',
+    reasoningEffort: 'high',
+  },
+  {
+    label: 'gemini-4-neon (medium)',
+    modelId: 'google:gemini-4-neon',
+    reasoningEffort: 'medium',
+  },
+  {
     label: 'gemini-3.8-flash (high)',
     modelId: 'google:gemini-3.8-flash',
     reasoningEffort: 'high',
@@ -77,9 +87,9 @@ export function App(): React.ReactElement {
   const [isBranchingChat, setIsBranchingChat] = useState<boolean>(false);
   const [isReviewingCell, setIsReviewingCell] = useState<boolean>(false);
   const [chatError, setChatError] = useState<string | null>(null);
-  const [modelId, setModelId] = useState<string>('anthropic:claude-opus-4-6');
+  const [modelId, setModelId] = useState<string>('google:gemini-4-neon');
   const [settings, setSettings] = useState<NotebookSettings>({
-    modelId: 'anthropic:claude-opus-4-6',
+    modelId: 'google:gemini-4-neon',
     reasoningEffort: 'high',
     activeProfileId: 'intuitive-physical',
     customSystemPrompt: '',
@@ -1064,6 +1074,7 @@ export function App(): React.ReactElement {
         toc={toc}
         modelId={modelId}
         settings={settings}
+        availableModels={availableModels}
         profile={profile}
         workspaceDir={workspaceDir}
         workspaces={workspaces}

@@ -306,10 +306,28 @@ describe('SidebarControls (Epic 02 — BYOM, Pedagogical Profile & Workspace UI)
 
   it('renders top-of-page model selection dropdown with default and .env FOLIO_MODELS options and updates modelId + reasoningEffort via PUT /api/settings', async () => {
     const { parseAvailableModels } = await import('../../server/app.js');
+    const { DEFAULT_MODEL_ID } = await import('../../server/llm.js');
+    const { NotebookSettingsSchema } = await import('../../shared/schema.js');
+
+    expect(DEFAULT_MODEL_ID).toBe('google:gemini-4-neon');
+    expect(NotebookSettingsSchema.parse({})).toMatchObject({
+      modelId: 'google:gemini-4-neon',
+      reasoningEffort: 'high',
+    });
 
     // Default models when FOLIO_MODELS is unset
     const defaultModels = parseAvailableModels({});
     expect(defaultModels).toEqual([
+      {
+        label: 'gemini-4-neon (high)',
+        modelId: 'google:gemini-4-neon',
+        reasoningEffort: 'high',
+      },
+      {
+        label: 'gemini-4-neon (medium)',
+        modelId: 'google:gemini-4-neon',
+        reasoningEffort: 'medium',
+      },
       {
         label: 'gemini-3.8-flash (high)',
         modelId: 'google:gemini-3.8-flash',
@@ -330,10 +348,15 @@ describe('SidebarControls (Epic 02 — BYOM, Pedagogical Profile & Workspace UI)
     // Custom models configured via FOLIO_MODELS in .env
     const envModels = parseAvailableModels({
       FOLIO_MODELS:
-        'gemini-3.8-flash (high), gemini-3.8-flash (medium), gemini-4-argon (high), openai:o3 (medium)',
+        'gemini-4-neon (high), gemini-3.8-flash (high), gemini-3.8-flash (medium), gemini-4-argon (high), openai:o3 (medium)',
     });
-    expect(envModels).toHaveLength(4);
-    expect(envModels[3]).toEqual({
+    expect(envModels).toHaveLength(5);
+    expect(envModels[0]).toEqual({
+      label: 'gemini-4-neon (high)',
+      modelId: 'google:gemini-4-neon',
+      reasoningEffort: 'high',
+    });
+    expect(envModels[4]).toEqual({
       label: 'o3 (medium)',
       modelId: 'openai:o3',
       reasoningEffort: 'medium',
@@ -362,9 +385,9 @@ describe('SidebarControls (Epic 02 — BYOM, Pedagogical Profile & Workspace UI)
       toc: [{ level: 2, text: 'Propagators', blockId: 'b-001' }],
       activeChat: null,
       pendingEdits: [],
-      modelId: 'google:gemini-3.8-flash',
+      modelId: 'google:gemini-4-neon',
       settings: {
-        modelId: 'google:gemini-3.8-flash',
+        modelId: 'google:gemini-4-neon',
         reasoningEffort: 'high',
         activeProfileId: 'intuitive-physical',
         customSystemPrompt: '',
@@ -412,16 +435,27 @@ describe('SidebarControls (Epic 02 — BYOM, Pedagogical Profile & Workspace UI)
       ).toBeTruthy();
     });
 
+    const sidebarModelSelect = screen.getByLabelText(
+      'Active Model'
+    ) as HTMLSelectElement;
+    const sidebarModelValues = Array.from(sidebarModelSelect.options).map(
+      (o) => o.value
+    );
+    expect(sidebarModelValues).toContain('google:gemini-4-neon');
+    expect(sidebarModelSelect.value).toBe('google:gemini-4-neon');
+
     const topModelSelect = screen.getByLabelText(
       'Model Selection'
     ) as HTMLSelectElement;
     const optionLabels = Array.from(topModelSelect.options).map((o) => o.text);
     expect(optionLabels).toEqual([
+      'gemini-4-neon (high)',
+      'gemini-4-neon (medium)',
       'gemini-3.8-flash (high)',
       'gemini-3.8-flash (medium)',
       'gemini-4-argon (high)',
     ]);
-    expect(topModelSelect.value).toBe('google:gemini-3.8-flash|high');
+    expect(topModelSelect.value).toBe('google:gemini-4-neon|high');
 
     fireEvent.change(topModelSelect, {
       target: { value: 'google:gemini-3.8-flash|medium' },

@@ -153,7 +153,7 @@ export const PedagogicalProfileIdSchema = z.enum([
 export type PedagogicalProfileId = z.infer<typeof PedagogicalProfileIdSchema>;
 
 export const NotebookSettingsSchema = z.object({
-  modelId: z.string().default('anthropic:claude-opus-4-6'),
+  modelId: z.string().default('google:gemini-4-neon'),
   reasoningEffort: ReasoningEffortSchema.default('high'),
   activeProfileId: PedagogicalProfileIdSchema.default('intuitive-physical'),
   customSystemPrompt: z.string().default(''),

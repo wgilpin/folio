@@ -16,6 +16,7 @@ export interface SidebarTreeProps {
   toc: TocItem[];
   modelId: string;
   settings?: NotebookSettings;
+  availableModels?: Array<{ modelId: string }>;
   profile?: LearnerProfile;
   workspaceDir?: string;
   workspaces?: string[];
@@ -34,6 +35,9 @@ export interface SidebarTreeProps {
 }
 
 const PRESET_MODELS = [
+  'google:gemini-4-neon',
+  'google:gemini-4-argon',
+  'google:gemini-3.8-flash',
   'anthropic:claude-opus-4-6',
   'google:gemini-3.1-pro',
   'openai:o3',
@@ -45,6 +49,7 @@ export function SidebarTree({
   toc,
   modelId,
   settings,
+  availableModels = [],
   profile,
   workspaceDir = '',
   workspaces = [],
@@ -128,9 +133,13 @@ export function SidebarTree({
     setCustomPromptDraft(effectiveCustomPrompt);
   }, [effectiveCustomPrompt]);
 
-  const modelOptions = PRESET_MODELS.includes(effectiveModelId)
-    ? PRESET_MODELS
-    : [...PRESET_MODELS, effectiveModelId];
+  const modelOptions = Array.from(
+    new Set([
+      ...PRESET_MODELS,
+      ...availableModels.map((m) => m.modelId),
+      effectiveModelId,
+    ])
+  );
 
   const allDocs = Object.values(documents);
   const rootDocs =

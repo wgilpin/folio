@@ -176,7 +176,7 @@ export function formatLearnerProfilePrompt(profile?: LearnerProfile): string {
   return lines.join('\n');
 }
 
-export const DEFAULT_MODEL_ID = 'anthropic:claude-opus-4-6';
+export const DEFAULT_MODEL_ID = 'google:gemini-4-neon';
 
 export const KATEX_MATH_FORMATTING_RULES = [
   'Math & Formalism Policy (Domain-Adaptive):',
